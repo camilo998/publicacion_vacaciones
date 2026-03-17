@@ -29,11 +29,50 @@ body{
     var(--bg);
 }
 
+/* Full page login theme (applies when body has .authMode) */
+body.authMode{
+  background: #fff3dc;
+  color: #5a3a1e;
+}
+body.authMode .topbar{
+  position: static;
+  border-bottom: 0;
+  background: transparent;
+  backdrop-filter: none;
+  padding: 18px 18px 6px 18px;
+}
+body.authMode .topbar__brand{
+  margin: 0 auto;
+  min-width: auto;
+}
+body.authMode .brand__subtitle{ display: none; }
+body.authMode .logo{
+  background: linear-gradient(135deg, #f3a15d, #ffd18f);
+  box-shadow: 0 10px 30px rgba(193,84,26,.18);
+  color: #4b2f19;
+}
+body.authMode .topbar__user{ display: none; }
+body.authMode .layout{
+  width: min(720px, 100%);
+  min-height: calc(100vh - 84px);
+  grid-template-columns: 1fr;
+  place-content: start center;
+  padding: 12px 18px 28px 18px;
+}
+body.authMode .card{ grid-column: 1 / -1; }
+
 h2{ margin: 0; font-size: 1.05rem; letter-spacing: .2px; }
 p{ margin: 0; }
 
 .muted{ color: var(--muted); }
 .hint{ min-height: 18px; color: var(--muted); font-size: .92rem; }
+.error{
+  border: 1px solid rgba(239,68,68,.5);
+  background: rgba(239,68,68,.12);
+  padding: 10px 12px;
+  border-radius: var(--radius2);
+  color: rgba(255,255,255,.92);
+}
 
 .topbar{
   position: sticky;
@@ -201,6 +240,39 @@ p{ margin: 0; }
 .post__meta{ color: var(--muted); font-size: .88rem; }
 .post__body{ white-space: pre-wrap; color: rgba(255,255,255,.86); }
 .pillRow{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.list{
+  display: grid;
+  gap: 10px;
+}
+.listItem{
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: var(--radius2);
+  background: rgba(0,0,0,.18);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+.gallery{
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.thumb{
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.14);
+}
+.tag{
+  font-family: var(--mono);
+  font-size: .82rem;
+  padding: 6px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.16);
+  background: rgba(255,255,255,.06);
+  color: rgba(255,255,255,.86);
+}
 
 .review{
   border: 1px solid rgba(255,255,255,.14);
@@ -228,7 +300,84 @@ p{ margin: 0; }
   justify-content: center;
 }
 
+/* Auth (login) look inspired by provided example */
+.authCard{
+  grid-column: span 6;
+  background: #fff3dc;
+  border: 1px solid #e6c9a2;
+  color: #5a3a1e;
+}
+.authHeader{
+  background: transparent;
+  border-bottom: 0;
+  padding: 18px 18px 6px 18px;
+}
+.authTitle{
+  text-align: center;
+  font-size: 1.1rem;
+  color: #c1541a;
+}
+.authStack{ padding: 14px 18px 18px 18px; }
+.authLabel{ color: #7a4a22; font-weight: 600; }
+.authInput{
+  background: #fff7ea;
+  border: 1px solid #e4b98d;
+  color: #4b2f19;
+}
+.authInput:focus{
+  border-color: #f09a4a;
+  box-shadow: 0 0 0 4px rgba(240,154,74,.22);
+}
+.authBtn{
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #dd7f32;
+  background: #f3a15d;
+  color: #4b2f19;
+  font-weight: 800;
+}
+.authBtn:hover{ background: #f1a25f; border-color: #d67324; }
+.authError{
+  border-color: rgba(193,84,26,.45);
+  background: rgba(193,84,26,.10);
+  color: #5a3a1e;
+}
+.divider{
+  height: 1px;
+  background: rgba(120,75,35,.25);
+  margin: 8px 0 10px 0;
+}
+.demoTitle{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b24b1c;
+  justify-content: center;
+  margin-top: 4px;
+}
+.demoIcon{ opacity: .9; }
+.demoGrid{
+  display: grid;
+  gap: 10px;
+}
+.demoCard{
+  text-align: left;
+  border: 1px solid #e4b98d;
+  background: #fff7ea;
+  border-radius: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.demoCard:hover{ border-color: #d68a44; }
+.demoCard__title{ font-weight: 900; letter-spacing: .2px; color: #a6451a; margin-bottom: 6px; }
+.demoCard__line{ color: #5a3a1e; font-size: .95rem; }
+.mono{ font-family: var(--mono); }
+
 @media (max-width: 980px){
   .card{ grid-column: span 12; }
+}
+@media (max-width: 520px){
+  .gallery{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

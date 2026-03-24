@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bitácora Visual de Viajes</title>
+  <link rel="stylesheet" href="styles-improved.css">
+</head>
+<body class="">
+  <header class="topbar">
+    <div class="topbar__brand">
+      <div class="logo" aria-hidden="true">BV</div>
+      <div>
+        <h1 class="brand__title">Bitácora Visual</h1>
+        <p class="brand__subtitle">Viajes aprobados BPMN</p>
+      </div>
+    </div>
+    <div class="topbar__user">
+      <span id="sessionBadge" class="badge badge--muted">No autenticado</span>
+      <button id="logoutBtn" class="btn btn--ghost" hidden>Salir</button>
+    </div>
+  </header>
+
+  <main class="auth-layout">
+    <section id="authCard" class="auth-card" aria-labelledby="authTitle">
+      <div class="card__header">
+        <h2 id="authTitle">Bienvenido de vuelta</h2>
+        <p class="muted">Inicia sesión para gestionar publicaciones</p>
+      </div>
+      <form id="loginForm" class="stack" autocomplete="off">
+        <div class="field">
+          <label class="field__label">Correo electrónico</label>
+          <input id="email" class="input" type="email" placeholder="tu@ejemplo.com" required autofocus>
+        </div>
+        <div class="field">
+          <label class="field__label">Contraseña</label>
+          <input id="password" class="input" type="password" placeholder="••••••••" required>
+        </div>
+        <button class="btn btn--primary" type="submit">
+          Iniciar sesión
+        </button>
+        <div id="loginError" class="error" role="alert" hidden></div>
+
+        <div class="divider"></div>
+        <p class="demoTitle">
+          👤 <strong>Cuentas demo disponibles:</strong>
+        </p>
+
+        <div class="demoGrid">
+          <button class="demoCard" data-email="admin@carpinteria.com" data-password="admin123">
+            <div class="demoCard__title">🔐 Rectoría Admin</div>
+            <div class="demoCard__line">admin@carpinteria.com / admin123</div>
+          </button>
+          <button class="demoCard" data-email="admin2@carpinteria.com" data-password="admin456">
+            <div class="demoCard__title">🔐 Rectoría 2</div>
+            <div class="demoCard__line">admin2@carpinteria.com / admin456</div>
+          </button>
+        </div>
+
+        <div class="demoGrid">
+          <button class="demoCard" data-email="padre1@demo.com" data-password="padre1234">
+            <div class="demoCard__title">👨‍👧 Padre</div>
+            <div class="demoCard__line">padre1@demo.com / padre1234</div>
+          </button>
+        </div>
+
+        <div class="demoGrid">
+          <button class="demoCard" data-email="estu1@demo.com" data-password="estu1234">
+            <div class="demoCard__title">🎒 Estudiante</div>
+            <div class="demoCard__line">estu1@demo.com / estu1234</div>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Dashboard sections (hidden by default) -->
+    <div class="layout" id="dashboard" style="display: none;">
+      <!-- adminCard, publishCard, reviewCard, feedCard, notifCard - same as before -->
+      <section id="adminCard" class="card" hidden><!-- Admin content --></section>
+      <section id="publishCard" class="card"><!-- Publish --></section>
+      <!-- etc... -->
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

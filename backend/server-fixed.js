@@ -1,5 +1,6 @@
 import express from "express";
-import sqlite3 from "sqlite3".verbose();
+import sqlite3 from "sqlite3"; 
+sqlite3.verbose();
 import bcrypt from "bcryptjs";
 import cors from "cors";
 import path from "path";
@@ -178,7 +179,7 @@ app.post("/api/posts", (req, res) => {
 });
 
 app.post("/api/posts/:id/approve", (req, res) => {
-  const token = req.headers.authorization?.split(' ')[1'];
+  const token = req.headers.authorization?.split(' ')[1];
   if (!token || !['rector', 'padre'].includes(token)) return res.status(403).json({ error: "No autorizado" });
   
   db.run("UPDATE posts SET status = 'visible', approved_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'", [req.params.id], (err) => {
@@ -202,6 +203,7 @@ app.get("/api/notifications", (req, res) => {
   });
 });
 
+const frontendDir = path.resolve(__dirname, "..", "frontend");
 app.get("*", (_req, res) => {
   res.sendFile(path.resolve(frontendDir, "index.html"));
 });

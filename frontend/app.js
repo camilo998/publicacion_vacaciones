@@ -1,232 +1,26 @@
-const STORAGE_KEY = "bvv_prototype_v1";
+const API_BASE = "http://localhost:8000/api";
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
+const TOKEN_KEY = "bvv_api_token";
 
-const OFFENSIVE_WORDS = [
-  "idiota",
-  "estupido",
-  "estúpido",
-  "tonto",
-  "imbecil",
-  "imbécil",
-  "mierda",
-  "maldito",
-  "puta",
-  "puto",
-  "pendejo",
-];
-
-function nowIso() {
-  return new Date().toISOString();
-}
+const state = {
+  token: localStorage.getItem(TOKEN_KEY) || "",
+  session: null,
+  posts: [],
+  pending: [],
+  users: [],
+  draft: { title: "", body: "", location: "" },
+  editingPostId: null,
+  editingPostImages: [],
+};
 
 function formatTime(iso) {
-  const d = new Date(iso);
-  return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
-
-function uid() {
-  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+  if (!iso) return "";
+  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 function normalize(s) {
-  return (s ?? "")
-    .toString()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
-}
-
-function containsOffensive(text) {
-  const n = normalize(text);
-  if (!n) return { has: false, matches: [] };
-  const matches = OFFENSIVE_WORDS.filter((w) => n.includes(normalize(w)));
-  return { has: matches.length > 0, matches };
-}
-
-function bcryptApi() {
-  // Provided by https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js
-  return window.dcodeIO?.bcrypt ?? null;
-}
-
-function hashPassword(plain) {
-  const bcrypt = bcryptApi();
-  if (!bcrypt) throw new Error("bcrypt no disponible. Revisa la conexión o el script de bcryptjs.");
-  const salt = bcrypt.genSaltSync(10);
-  return bcrypt.hashSync(plain, salt);
-}
-
-function verifyPassword(plain, hash) {
-  const bcrypt = bcryptApi();
-  if (!bcrypt) throw new Error("bcrypt no disponible. Revisa la conexión o el script de bcryptjs.");
-  return bcrypt.compareSync(plain, hash);
-}
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function saveState(state) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-}
-
-function defaultState() {
-  return {
-    users: [], // { id, role, name, email, passHash, createdAt }
-    session: null, // { userId, email, role, loggedInAt }
-    draft: { title: "", body: "", location: "" },
-    posts: [], // visible posts
-    pending: [], // posts awaiting approval
-    notifications: [],
-  };
-}
-
-function ensureSeedData(state) {
-  if (Array.isArray(state.users) && state.users.length > 0) return;
-  state.users = [
-    {
-      id: uid(),
-      role: "rector",
-      name: "Rectoría",
-      email: "admin@carpinteria.com",
-      passHash: hashPassword("admin123"),
-      createdAt: nowIso(),
-    },
-    {
-      id: uid(),
-      role: "rector",
-      name: "Rectoría (2)",
-      email: "admin2@carpinteria.com",
-      passHash: hashPassword("admin456"),
-      createdAt: nowIso(),
-    },
-    {
-      id: uid(),
-      role: "padre",
-      name: "Padre Demo",
-      email: "padre1@demo.com",
-      passHash: hashPassword("padre1234"),
-      createdAt: nowIso(),
-    },
-    {
-      id: uid(),
-      role: "estudiante",
-      name: "Estudiante Demo",
-      email: "estu1@demo.com",
-      passHash: hashPassword("estu1234"),
-      createdAt: nowIso(),
-    },
-  ];
-  pushNotif(state, {
-    type: "warn",
-    title: "Datos demo",
-    message:
-      "Usuarios demo: admin@carpinteria.com/admin123, admin2@carpinteria.com/admin456, padre1@demo.com/padre1234, estu1@demo.com/estu1234.",
-  });
-}
-
-function migrateUsersToEmail(state) {
-  if (!Array.isArray(state.users) || state.users.length === 0) return;
-
-  let changed = false;
-  for (const u of state.users) {
-    // Older versions used { username }
-    if (!u.email && u.username) {
-      const uname = normalize(u.username);
-      if (uname === "admin") u.email = "admin@carpinteria.com";
-      else if (uname === "padre1") u.email = "padre1@demo.com";
-      else if (uname === "estu1") u.email = "estu1@demo.com";
-      else u.email = `${uname}@demo.com`;
-      delete u.username;
-      changed = true;
-    }
-  }
-
-  // Ensure the two admin demo accounts exist (for the clickable cards)
-  const hasAdmin1 = state.users.some((u) => normalize(u.email) === normalize("admin@carpinteria.com"));
-  const hasAdmin2 = state.users.some((u) => normalize(u.email) === normalize("admin2@carpinteria.com"));
-  if (!hasAdmin1) {
-    state.users.push({
-      id: uid(),
-      role: "rector",
-      name: "Rectoría",
-      email: "admin@carpinteria.com",
-      passHash: hashPassword("admin123"),
-      createdAt: nowIso(),
-    });
-    changed = true;
-  }
-  if (!hasAdmin2) {
-    state.users.push({
-      id: uid(),
-      role: "rector",
-      name: "Rectoría (2)",
-      email: "admin2@carpinteria.com",
-      passHash: hashPassword("admin456"),
-      createdAt: nowIso(),
-    });
-    changed = true;
-  }
-
-  if (changed) {
-    pushNotif(state, {
-      type: "warn",
-      title: "Migración",
-      message: "Se migraron usuarios antiguos a login por correo.",
-    });
-  }
-}
-
-function pushNotif(state, { type, title, message }) {
-  state.notifications.unshift({
-    id: uid(),
-    type,
-    title,
-    message,
-    createdAt: nowIso(),
-  });
-}
-
-function el(tag, attrs = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") node.className = v;
-    else if (k === "text") node.textContent = v;
-    else if (k.startsWith("on") && typeof v === "function")
-      node.addEventListener(k.slice(2).toLowerCase(), v);
-    else node.setAttribute(k, v);
-  }
-  for (const child of children) node.append(child);
-  return node;
-}
-
-function renderBadge(status) {
-  const map = {
-    visible: { cls: "badge badge--ok", text: "Visible" },
-    pending: { cls: "badge badge--warn", text: "Pendiente" },
-    rejected: { cls: "badge badge--danger", text: "Rechazada" },
-  };
-  const m = map[status] ?? { cls: "badge", text: status };
-  return el("span", { class: m.cls, text: m.text });
-}
-
-function withinDateRange(iso, fromYmd, toYmd) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return true;
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  const ymd = `${y}-${m}-${day}`;
-  if (fromYmd && ymd < fromYmd) return false;
-  if (toYmd && ymd > toYmd) return false;
-  return true;
+  return (s || "").toString().toLowerCase().trim();
 }
 
 function routeForRole(role) {
@@ -235,7 +29,43 @@ function routeForRole(role) {
   return "#estudiante";
 }
 
-function readImagesFromInput(fileInput, hintEl) {
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+    else node.setAttribute(k, v);
+  }
+  for (const child of children) node.append(child);
+  return node;
+}
+
+function renderBadge(status) {
+  const m = status === "pending"
+    ? { cls: "badge badge--warn", text: "Pendiente" }
+    : status === "rejected"
+      ? { cls: "badge badge--danger", text: "Rechazada" }
+      : { cls: "badge badge--ok", text: "Visible" };
+  return el("span", { class: m.cls, text: m.text });
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.message || "Error de servidor.");
+  }
+  return data;
+}
+
+async function readImagesFromInput(fileInput, hintEl) {
   const files = Array.from(fileInput?.files ?? []);
   if (files.length === 0) {
     if (hintEl) hintEl.textContent = "";
@@ -262,26 +92,17 @@ function readImagesFromInput(fileInput, hintEl) {
       : `${okFiles.length} imagen(es) lista(s) para adjuntar.`;
   }
 
-  return Promise.all(
-    okFiles.map(
-      (f) =>
-        new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(new Error(`No se pudo leer ${f.name}`));
-          reader.onload = () =>
-            resolve({ name: f.name, type: f.type, size: f.size, dataUrl: reader.result });
-          reader.readAsDataURL(f);
-        }),
-    ),
-  );
+  return Promise.all(okFiles.map((f) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`No se pudo leer ${f.name}`));
+    reader.onload = () => resolve({ name: f.name, type: f.type, size: f.size, dataUrl: reader.result });
+    reader.readAsDataURL(f);
+  })));
 }
 
 function render() {
-  const state = window.__bvvState;
-
   const sessionBadge = document.getElementById("sessionBadge");
   const logoutBtn = document.getElementById("logoutBtn");
-  const email = document.getElementById("email");
   const password = document.getElementById("password");
   const loginError = document.getElementById("loginError");
 
@@ -304,7 +125,7 @@ function render() {
   const notifications = document.getElementById("notifications");
 
   const isLoggedIn = Boolean(state.session);
-  const role = state.session?.role ?? null;
+  const role = state.session?.role || null;
   const isStudent = role === "estudiante";
   const canPublish = isStudent;
   const canReview = role === "padre" || role === "rector";
@@ -333,37 +154,23 @@ function render() {
   if (isLoggedIn) {
     const desired = routeForRole(role);
     if (location.hash !== desired) location.hash = desired;
-    if (window.__bvvLastRoute !== location.hash) {
-      window.__bvvLastRoute = location.hash;
-      const target =
-        location.hash === "#rector"
-          ? adminCard
-          : location.hash === "#padres"
-            ? reviewCard
-            : publishCard;
-      target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    }
-  } else {
-    window.__bvvLastRoute = "";
-    if (location.hash !== "#login") location.hash = "#login";
-    authCard?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  } else if (location.hash !== "#login") {
+    location.hash = "#login";
   }
 
-  if (!isLoggedIn) {
-    if (email && !email.value) email.value = "";
-    if (password) password.value = "";
-  }
+  if (!isLoggedIn && password) password.value = "";
   if (loginError && isLoggedIn) {
     loginError.hidden = true;
     loginError.textContent = "";
   }
 
-  postTitle.value = state.draft.title ?? "";
-  postBody.value = state.draft.body ?? "";
-  if (postLocation) postLocation.value = state.draft.location ?? "";
+  postTitle.value = state.draft.title || "";
+  postBody.value = state.draft.body || "";
+  if (postLocation) postLocation.value = state.draft.location || "";
   if (imageHint) imageHint.textContent = "";
 
   sendBtn.disabled = !isLoggedIn || !canPublish;
+  sendBtn.textContent = state.editingPostId ? "Guardar cambios" : "Enviar publicación";
   saveDraftBtn.disabled = !isLoggedIn || !canPublish;
   clearDraftBtn.disabled = !isLoggedIn || !canPublish;
   if (postLocation) postLocation.disabled = !isLoggedIn || !canPublish;
@@ -372,11 +179,11 @@ function render() {
   if (!isLoggedIn) {
     composerHint.textContent = "Inicia sesión como Estudiante para redactar y enviar publicaciones.";
   } else if (isStudent) {
-    composerHint.textContent =
-      "Borrador listo. Al enviar, el sistema aplica el filtro de lenguaje ofensivo.";
+    composerHint.textContent = state.editingPostId
+      ? "Estás editando tu publicación. Al guardar, se recalcula el estado del filtro."
+      : "Borrador listo. Al enviar, el sistema aplica el filtro de lenguaje ofensivo.";
   } else if (canReview) {
-    composerHint.textContent =
-      "Has iniciado como Padre/Rector. Solo puedes revisar y aprobar/rechazar publicaciones.";
+    composerHint.textContent = "Has iniciado como Padre/Rector. Solo puedes revisar y aprobar/rechazar publicaciones.";
   } else {
     composerHint.textContent = "";
   }
@@ -407,12 +214,7 @@ function render() {
       }
     }
   }
-  const pendingCount = state.pending.length;
-  if (pendingCount > 0) {
-    composerHint.textContent = `Hay ${pendingCount} publicación(es) en revisión. Puedes aprobar o rechazar abajo.`;
-  }
 
-  // Review panel
   reviewPanel.innerHTML = "";
   if (state.pending.length === 0) {
     reviewPanel.append(
@@ -421,8 +223,7 @@ function render() {
   } else {
     for (const item of state.pending) {
       const flagged = item.flaggedWords ?? [];
-      const meta = `${item.authorEmail} • ${formatTime(item.createdAt)}`;
-
+      const meta = `${item.authorEmail} • ${formatTime(item.created_at)}`;
       reviewPanel.append(
         el("div", { class: "review" }, [
           el("div", { class: "row row--wrap" }, [
@@ -430,66 +231,27 @@ function render() {
             renderBadge("pending"),
           ]),
           el("div", { class: "post__meta", text: meta }),
-          item.location
-            ? el("div", { class: "pillRow" }, [el("span", { class: "tag", text: `📍 ${item.location}` })])
-            : el("div", {}),
-          item.images?.length
-            ? el(
-                "div",
-                { class: "gallery" },
-                item.images.slice(0, 9).map((img) =>
-                  el("img", { class: "thumb", src: img.dataUrl, alt: img.name || "foto" }),
-                ),
-              )
-            : el("div", {}),
           el("div", { class: "pillRow" }, [
             el("span", { class: "badge badge--danger", text: "Lenguaje ofensivo detectado" }),
-            el("span", {
-              class: "badge",
-              text: `Coincidencias: ${flagged.length ? flagged.join(", ") : "(sin detalle)"}`,
-            }),
+            el("span", { class: "badge", text: `Coincidencias: ${flagged.length ? flagged.join(", ") : "(sin detalle)"}` }),
           ]),
           el("div", { class: "post__body", text: item.body }),
-          el(
-            "div",
-            { class: "row row--wrap" },
-            canReview
-              ? [
-                  el("button", {
-                    class: "btn btn--secondary",
-                    type: "button",
-                    onClick: () => approve(item.id),
-                    text: "Aprobar",
-                  }),
-                  el("button", {
-                    class: "btn",
-                    type: "button",
-                    onClick: () => reject(item.id),
-                    text: "Rechazar",
-                  }),
-                ]
-              : [
-                  el("span", {
-                    class: "muted",
-                    text: "Solo Padre o Rector pueden aprobar o rechazar.",
-                  }),
-                ],
-          ),
+          el("div", { class: "row row--wrap" }, canReview
+            ? [
+                el("button", { class: "btn btn--secondary", type: "button", onClick: () => approve(item.id), text: "Aprobar" }),
+                el("button", { class: "btn", type: "button", onClick: () => reject(item.id), text: "Rechazar" }),
+              ]
+            : [el("span", { class: "muted", text: "Solo Padre o Rector pueden aprobar o rechazar." })]),
         ]),
       );
     }
   }
 
-  // Feed
   const q = normalize(document.getElementById("searchInput").value);
   const filterUser = normalize(document.getElementById("filterUser")?.value);
-  const fromYmd = document.getElementById("filterFrom")?.value || "";
-  const toYmd = document.getElementById("filterTo")?.value || "";
-
   const visible = state.posts.filter((p) => {
     if (q && !normalize(`${p.title} ${p.body}`).includes(q)) return false;
     if (filterUser && !normalize(p.authorEmail).includes(filterUser)) return false;
-    if (!withinDateRange(p.createdAt, fromYmd, toYmd)) return false;
     return true;
   });
 
@@ -498,323 +260,185 @@ function render() {
     feed.append(el("div", { class: "empty muted", text: "Aún no hay publicaciones visibles." }));
   } else {
     for (const post of visible) {
-      const meta = `${post.authorEmail} • ${formatTime(post.createdAt)}`;
+      const meta = `${post.authorEmail} • ${formatTime(post.created_at)}`;
       feed.append(
         el("div", { class: "post" }, [
           el("div", { class: "post__top" }, [
             el("div", { class: "post__title", text: post.title }),
             el("div", { class: "row row--wrap" }, [
-              renderBadge("visible"),
-              isRector
+              renderBadge(post.status || "visible"),
+              isStudent
                 ? el("button", {
                     class: "btn btn--ghost",
                     type: "button",
-                    text: "Eliminar",
-                    onClick: () => deletePost(post.id),
+                    text: "Editar",
+                    onClick: () => startEditPost(post),
                   })
+                : el("span", {}),
+              isRector
+                ? el("button", { class: "btn btn--ghost", type: "button", text: "Eliminar", onClick: () => deletePost(post.id) })
                 : el("span", {}),
             ]),
           ]),
           el("div", { class: "post__meta", text: meta }),
-          post.location
-            ? el("div", { class: "pillRow" }, [el("span", { class: "tag", text: `📍 ${post.location}` })])
-            : el("div", {}),
-          post.images?.length
-            ? el(
-                "div",
-                { class: "gallery" },
-                post.images.slice(0, 9).map((img) =>
-                  el("img", { class: "thumb", src: img.dataUrl, alt: img.name || "foto" }),
-                ),
-              )
-            : el("div", {}),
           el("div", { class: "post__body", text: post.body }),
         ]),
       );
     }
   }
 
-  // Notifications
   notifications.innerHTML = "";
-  if (state.notifications.length === 0) {
+  if (state.pending.length === 0 && state.posts.length === 0) {
     notifications.append(el("div", { class: "empty muted", text: "Sin notificaciones." }));
   } else {
-    for (const n of state.notifications.slice(0, 30)) {
-      const badgeClass =
-        n.type === "ok" ? "badge--ok" : n.type === "warn" ? "badge--warn" : "badge--muted";
-      notifications.append(
-        el("div", { class: "notif" }, [
-          el("div", { class: "row row--wrap" }, [
-            el("span", { class: `badge ${badgeClass}`, text: n.title }),
-            el("span", { class: "notif__time", text: formatTime(n.createdAt) }),
-          ]),
-          el("div", { text: n.message }),
-        ]),
-      );
-    }
+    notifications.append(el("div", { class: "empty muted", text: "Notificaciones disponibles en base de datos." }));
   }
 }
 
-function loginWithPassword({ email, password }) {
-  const state = window.__bvvState;
-  const loginError = document.getElementById("loginError");
-  if (loginError) {
-    loginError.hidden = true;
-    loginError.textContent = "";
-  }
-
-  const user = state.users.find((u) => normalize(u.email) === normalize(email));
-  if (!user) {
-    if (loginError) {
-      loginError.hidden = false;
-      loginError.textContent =
-        "Correo no encontrado. Usa una cuenta de prueba de abajo.";
-    }
+async function refreshData() {
+  if (!state.session) {
+    state.posts = [];
+    state.pending = [];
+    state.users = [];
+    render();
     return;
   }
+  const search = document.getElementById("searchInput")?.value || "";
+  const filterUser = document.getElementById("filterUser")?.value || "";
+  const filterFrom = document.getElementById("filterFrom")?.value || "";
+  const filterTo = document.getElementById("filterTo")?.value || "";
 
-  try {
-    if (!verifyPassword(password, user.passHash)) {
-      if (loginError) {
-        loginError.hidden = false;
-        loginError.textContent = "Contraseña incorrecta.";
-      }
-      return;
-    }
-  } catch (err) {
-    if (loginError) {
-      loginError.hidden = false;
-      loginError.textContent = err?.message ?? "Error validando contraseña.";
-    }
-    return;
+  // Estudiante: ve todas sus publicaciones (cualquier estado) con ?mine=1.
+  // Padre / Rector: ven solo publicaciones visibles con filtros.
+  let postsResponse;
+  if (state.session.role === "estudiante") {
+    const query = new URLSearchParams({ mine: "1" });
+    postsResponse = await api(`/posts.php?${query.toString()}`);
+  } else {
+    const query = new URLSearchParams({ q: search, user: filterUser, from: filterFrom, to: filterTo });
+    postsResponse = await api(`/posts.php?${query.toString()}`);
   }
 
-  state.session = {
-    userId: user.id,
-    email: user.email,
-    role: user.role,
-    loggedInAt: nowIso(),
-  };
-
-  pushNotif(state, {
-    type: "ok",
-    title: "Inicio de sesión",
-    message: `Sesión iniciada como ${user.email}.`,
-  });
-  saveState(state);
-  location.hash = routeForRole(user.role);
+  state.posts = (postsResponse.posts || []).map((p) => ({
+    ...p,
+    authorEmail: p.authorEmail || p.author_email,
+  }));
+  if (state.session.role === "padre" || state.session.role === "rector") {
+    const pend = await api("/pending.php");
+    state.pending = pend.pending || [];
+  } else {
+    state.pending = [];
+  }
+  if (state.session.role === "rector") {
+    const u = await api("/users.php");
+    state.users = u.users || [];
+  } else {
+    state.users = [];
+  }
   render();
 }
 
-function logout() {
-  const state = window.__bvvState;
+async function loginWithPassword({ email, password }) {
+  const loginError = document.getElementById("loginError");
+  try {
+    const res = await api("/login.php", { method: "POST", body: { email, password } });
+    state.token = res.token;
+    localStorage.setItem(TOKEN_KEY, state.token);
+    state.session = res.user;
+    if (loginError) {
+      loginError.hidden = true;
+      loginError.textContent = "";
+    }
+    location.hash = routeForRole(state.session.role);
+    await refreshData();
+  } catch (err) {
+    if (loginError) {
+      loginError.hidden = false;
+      loginError.textContent = err.message;
+    }
+  }
+}
+
+async function logout() {
+  try { await api("/logout.php", { method: "POST" }); } catch {}
+  state.token = "";
   state.session = null;
-  pushNotif(state, {
-    type: "warn",
-    title: "Sesión cerrada",
-    message: "Se cerró la sesión actual.",
-  });
-  saveState(state);
+  localStorage.removeItem(TOKEN_KEY);
   location.hash = "#login";
   render();
 }
 
-function saveDraft({ title, body, location }) {
-  const state = window.__bvvState;
-  state.draft = { ...(state.draft ?? {}), title, body, location: location ?? state.draft?.location ?? "" };
-  saveState(state);
-  render();
-}
-
-function clearDraft() {
-  const state = window.__bvvState;
-  state.draft = { title: "", body: "", location: "" };
-  saveState(state);
-  render();
-}
-
-function sendPost({ title, body, location, images }) {
-  const state = window.__bvvState;
-  if (!state.session) return;
-
-  const createdAt = nowIso();
-  const base = {
-    id: uid(),
-    title: title.trim(),
-    body: body.trim(),
-    createdAt,
-    authorUserId: state.session.userId,
-    authorEmail: state.session.email,
-    location: (location ?? "").toString().trim(),
-    images: Array.isArray(images) ? images : [],
-  };
-
-  const filter = containsOffensive(`${base.title}\n${base.body}`);
-
-  if (filter.has) {
-    state.pending.unshift({ ...base, status: "pending", flaggedWords: filter.matches });
-    pushNotif(state, {
-      type: "warn",
-      title: "En revisión",
-      message:
-        "La publicación fue enviada a Rectoría/Padres por lenguaje ofensivo detectado.",
+async function sendPost({ title, body, location, images }) {
+  if (state.editingPostId) {
+    const imagesToSave = images.length ? images : (state.editingPostImages || []);
+    await api(`/posts.php?id=${state.editingPostId}`, {
+      method: "PUT",
+      body: { title, body, location, images: imagesToSave },
     });
-    pushNotif(state, {
-      type: "warn",
-      title: "Aviso al estudiante",
-      message: "Tu publicación está pendiente de aprobación.",
-    });
+    state.editingPostId = null;
+    state.editingPostImages = [];
   } else {
-    state.posts.unshift({ ...base, status: "visible" });
-    pushNotif(state, {
-      type: "ok",
-      title: "Publicada",
-      message: "La publicación se hizo visible en tu perfil.",
-    });
-    pushNotif(state, {
-      type: "ok",
-      title: "Notificación a seguidores",
-      message: `Nueva publicación de ${state.session.email}: “${base.title}”.`,
-    });
+    await api("/posts.php", { method: "POST", body: { title, body, location, images } });
   }
-
   state.draft = { title: "", body: "", location: "" };
-  saveState(state);
-  render();
+  await refreshData();
 }
 
-function approve(id) {
-  const state = window.__bvvState;
-  const idx = state.pending.findIndex((p) => p.id === id);
-  if (idx === -1) return;
-  const item = state.pending.splice(idx, 1)[0];
-  state.posts.unshift({ ...item, status: "visible", approvedAt: nowIso() });
-  pushNotif(state, {
-    type: "ok",
-    title: "Aprobada",
-    message: `Rectoría/Padres aprobó la publicación “${item.title}”.`,
-  });
-  pushNotif(state, {
-    type: "ok",
-    title: "Notificación a seguidores",
-    message: `Nueva publicación de ${item.authorEmail}: “${item.title}”.`,
-  });
-  pushNotif(state, {
-    type: "ok",
-    title: "Aviso al estudiante",
-    message: "Tu publicación fue aprobada y ya es visible en tu perfil.",
-  });
-  saveState(state);
-  render();
-}
-
-function reject(id) {
-  const state = window.__bvvState;
-  const idx = state.pending.findIndex((p) => p.id === id);
-  if (idx === -1) return;
-  const item = state.pending.splice(idx, 1)[0];
-  pushNotif(state, {
-    type: "warn",
-    title: "Rechazada",
-    message: `Rectoría/Padres rechazó la publicación “${item.title}”.`,
-  });
-  pushNotif(state, {
-    type: "warn",
-    title: "Aviso al estudiante",
-    message: "Tu publicación fue rechazada. Ajusta el contenido e inténtalo de nuevo.",
-  });
-  saveState(state);
-  render();
-}
-
-function deletePost(id) {
-  const state = window.__bvvState;
-  if (state.session?.role !== "rector") return;
-  const idx = state.posts.findIndex((p) => p.id === id);
-  if (idx === -1) return;
-  const item = state.posts[idx];
-  const ok = confirm(`¿Eliminar la publicación “${item.title}”? Esta acción no se puede deshacer.`);
-  if (!ok) return;
-  state.posts.splice(idx, 1);
-  pushNotif(state, {
-    type: "warn",
-    title: "Publicación eliminada",
-    message: `Rectoría eliminó una publicación de ${item.authorEmail}: “${item.title}”.`,
-  });
-  saveState(state);
-  render();
-}
-
-function createUser({ role, name, username, password }) {
-  const state = window.__bvvState;
-  const u = normalize(username);
-  if (!u) throw new Error("Correo requerido.");
-  if ((password ?? "").length < 8) throw new Error("Contraseña: mínimo 8 caracteres.");
-  if (!["estudiante", "padre"].includes(role)) throw new Error("Rol inválido (solo estudiante/padre).");
-  if (state.users.some((x) => normalize(x.email) === u)) throw new Error("Ese correo ya existe.");
-
-  const user = {
-    id: uid(),
-    role,
-    name: (name ?? "").toString().trim(),
-    email: (username ?? "").toString().trim(),
-    passHash: hashPassword(password),
-    createdAt: nowIso(),
+function startEditPost(post) {
+  if (state.session?.role !== "estudiante") return;
+  state.editingPostId = post.id;
+  state.editingPostImages = Array.isArray(post.images) ? post.images : [];
+  state.draft = {
+    title: post.title || "",
+    body: post.body || "",
+    location: post.location || "",
   };
-  state.users.push(user);
-  pushNotif(state, {
-    type: "ok",
-    title: "Usuario creado",
-    message: `${user.email} (${role}) creado.`,
-  });
-  saveState(state);
   render();
 }
 
-function deleteUser(id) {
-  const state = window.__bvvState;
-  const idx = state.users.findIndex((u) => u.id === id);
-  if (idx === -1) return;
-  const u = state.users[idx];
-  if (u.role === "rector") {
-    pushNotif(state, {
-      type: "warn",
-      title: "Acción bloqueada",
-      message: "No se puede eliminar a Rectoría.",
-    });
-    saveState(state);
-    render();
-    return;
+async function approve(id) {
+  await api("/review.php", { method: "POST", body: { id, action: "approve" } });
+  await refreshData();
+}
+
+async function reject(id) {
+  await api("/review.php", { method: "POST", body: { id, action: "reject" } });
+  await refreshData();
+}
+
+async function deletePost(id) {
+  if (!confirm("¿Eliminar esta publicación?")) return;
+  await api(`/posts.php?id=${id}`, { method: "DELETE" });
+  await refreshData();
+}
+
+async function createUser({ role, name, email, password }) {
+  await api("/users.php", { method: "POST", body: { role, name, email, password } });
+  await refreshData();
+}
+
+async function deleteUser(id) {
+  await api(`/users.php?id=${id}`, { method: "DELETE" });
+  await refreshData();
+}
+
+async function bootstrapSession() {
+  if (!state.token) return;
+  try {
+    const res = await api("/session.php");
+    state.session = res.user || null;
+    if (!state.session) {
+      state.token = "";
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    state.session = null;
+    state.token = "";
+    localStorage.removeItem(TOKEN_KEY);
   }
-  state.users.splice(idx, 1);
-  pushNotif(state, { type: "warn", title: "Usuario eliminado", message: `${u.email} eliminado.` });
-  saveState(state);
-  render();
 }
 
-function resetDemoData() {
-  window.__bvvState = defaultState();
-  ensureSeedData(window.__bvvState);
-  saveState(window.__bvvState);
-  render();
-}
-
-function init() {
-  window.__bvvState = loadState() ?? defaultState();
-  migrateUsersToEmail(window.__bvvState);
-  ensureSeedData(window.__bvvState);
-
-  // Backward-compatible migration from older prototype sessions.
-  const s = window.__bvvState.session;
-  if (s && s.username && !s.email) {
-    const found = window.__bvvState.users.find((u) => normalize(u.email) === normalize(s.username));
-    window.__bvvState.session = found
-      ? { userId: found.id, email: found.email, role: found.role, loggedInAt: s.loggedInAt ?? nowIso() }
-      : null;
-  }
-
-  saveState(window.__bvvState);
-
+async function init() {
   const loginForm = document.getElementById("loginForm");
   const logoutBtn = document.getElementById("logoutBtn");
   const postForm = document.getElementById("postForm");
@@ -870,37 +494,30 @@ function init() {
     const title = document.getElementById("postTitle").value;
     const body = document.getElementById("postBody").value;
     const location = document.getElementById("postLocation")?.value ?? "";
-    saveDraft({ title, body, location });
-    const state = window.__bvvState;
-    pushNotif(state, { type: "ok", title: "Borrador", message: "Borrador guardado." });
-    saveState(state);
+    state.draft = { title, body, location };
     render();
   });
 
   clearDraftBtn.addEventListener("click", () => {
-    clearDraft();
-    const state = window.__bvvState;
-    pushNotif(state, { type: "warn", title: "Borrador", message: "Borrador limpiado." });
-    saveState(state);
+    state.draft = { title: "", body: "", location: "" };
+    state.editingPostId = null;
+    state.editingPostImages = [];
     render();
   });
 
   clearNotifsBtn.addEventListener("click", () => {
-    const state = window.__bvvState;
-    state.notifications = [];
-    saveState(state);
     render();
   });
 
-  searchInput.addEventListener("input", () => render());
-  filterUser?.addEventListener("input", () => render());
-  filterFrom?.addEventListener("input", () => render());
-  filterTo?.addEventListener("input", () => render());
+  searchInput.addEventListener("input", () => refreshData());
+  filterUser?.addEventListener("input", () => refreshData());
+  filterFrom?.addEventListener("input", () => refreshData());
+  filterTo?.addEventListener("input", () => refreshData());
   clearFiltersBtn?.addEventListener("click", () => {
     if (filterUser) filterUser.value = "";
     if (filterFrom) filterFrom.value = "";
     if (filterTo) filterTo.value = "";
-    render();
+    refreshData();
   });
 
   postImages?.addEventListener("change", async () => {
@@ -909,27 +526,32 @@ function init() {
 
   userForm?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const state = window.__bvvState;
     if (state.session?.role !== "rector") return;
     const role = document.getElementById("newUserRole").value;
     const name = document.getElementById("newUserName").value.trim();
-    const username = document.getElementById("newUserUsername").value.trim();
+    const email = document.getElementById("newUserUsername").value.trim();
     const password = document.getElementById("newUserPassword").value;
     const adminHint = document.getElementById("adminHint");
-    try {
-      createUser({ role, name, username, password });
-      if (adminHint) adminHint.textContent = `Usuario ${username} creado.`;
-      document.getElementById("newUserName").value = "";
-      document.getElementById("newUserUsername").value = "";
-      document.getElementById("newUserPassword").value = "";
-    } catch (err) {
-      if (adminHint) adminHint.textContent = err?.message ?? "No se pudo crear el usuario.";
+    createUser({ role, name, email, password })
+      .then(() => {
+        if (adminHint) adminHint.textContent = `Usuario ${email} creado.`;
+        document.getElementById("newUserName").value = "";
+        document.getElementById("newUserUsername").value = "";
+        document.getElementById("newUserPassword").value = "";
+      })
+      .catch((err) => {
+        if (adminHint) adminHint.textContent = err.message || "No se pudo crear el usuario.";
+      });
+  });
+
+  seedBtn?.addEventListener("click", () => {
+    if (confirm("Los usuarios demo se crean automáticamente en base de datos al iniciar backend.")) {
+      location.reload();
     }
   });
 
-  seedBtn?.addEventListener("click", () => resetDemoData());
-
-  render();
+  await bootstrapSession();
+  await refreshData();
 }
 
 init();

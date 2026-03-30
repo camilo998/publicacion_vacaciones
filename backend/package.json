@@ -5,13 +5,13 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js"
+    "dev": "node server-fixed.js",
+    "start": "node server-fixed.js"
   },
   "dependencies": {
     "express": "^4.19.2",
     "sqlite3": "^5.1.7",
     "bcryptjs": "^2.4.3",
-    "cors": "^1.1.1"
+    "cors": "^2.8.5"
   }
 }

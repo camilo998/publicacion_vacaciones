@@ -6,7 +6,7 @@
     <title>Bitácora visual de viajes</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body class="authMode">
+  <body>
     <header class="topbar">
       <div class="topbar__brand">
         <div class="logo" aria-hidden="true">BV</div>
@@ -39,13 +39,11 @@
           <div id="loginError" class="error authError" role="alert" hidden></div>
 
           <div class="divider"></div>
-
           <div class="demoTitle">
             <span class="demoIcon" aria-hidden="true">👤</span>
             <span><strong>Rectoría (Administradores de prueba):</strong></span>
           </div>
-
-          <div id="demoRectoria" class="demoGrid">
+          <div class="demoGrid">
             <button class="demoCard" type="button" data-email="admin@carpinteria.com" data-password="admin123">
               <div class="demoCard__title">ADMINISTRADOR</div>
               <div class="demoCard__line">Email: <span class="mono">admin@carpinteria.com</span></div>
@@ -134,20 +132,20 @@
         </div>
 
         <form id="postForm" class="stack" autocomplete="off">
-          <label class="field">
+          <div class="field">
             <span class="field__label">Título</span>
             <input id="postTitle" class="input" type="text" placeholder="Ej: Viaje a la montaña" required />
-          </label>
-          <label class="field">
+          </div>
+          <div class="field">
             <span class="field__label">Ubicación (opcional)</span>
             <input id="postLocation" class="input" type="text" placeholder="Ej: Cusco, Perú" />
-          </label>
-          <label class="field">
+          </div>
+          <div class="field">
             <span class="field__label">Fotos (opcional, .jpg/.png, máx. 2 MB c/u)</span>
             <input id="postImages" class="input" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple />
-          </label>
+          </div>
           <div id="imageHint" class="hint" aria-live="polite"></div>
-          <label class="field">
+          <div class="field">
             <span class="field__label">Contenido</span>
             <textarea
               id="postBody"
@@ -156,7 +154,7 @@
               placeholder="Escribe tu publicación..."
               required
             ></textarea>
-          </label>
+          </div>
           <div class="row row--wrap">
             <button id="sendBtn" class="btn btn--primary" type="submit" disabled>Enviar publicación</button>
             <button id="saveDraftBtn" class="btn btn--secondary" type="button" disabled>Guardar borrador</button>
@@ -166,7 +164,7 @@
         </form>
       </section>
 
-      <section id="reviewCard" class="card" aria-labelledby="reviewTitle">
+      <section id="reviewCard" class="card" aria-labelledby="reviewTitle" hidden>
         <div class="card__header">
           <h2 id="reviewTitle">Revisión (Rectoría/Padres)</h2>
           <p class="muted">
@@ -178,7 +176,7 @@
         </div>
       </section>
 
-      <section id="feedCard" class="card" aria-labelledby="feedTitle">
+      <section id="feedCard" class="card" aria-labelledby="feedTitle" hidden>
         <div class="card__header">
           <h2 id="feedTitle">Perfil (Publicación visible)</h2>
           <p class="muted">
@@ -213,10 +211,10 @@
         </div>
       </section>
 
-      <section id="notifCard" class="card" aria-labelledby="notifTitle">
+      <section id="notifCard" class="card" aria-labelledby="notifTitle" hidden>
         <div class="card__header">
           <h2 id="notifTitle">Sistema de notificaciones</h2>
-          <p class="muted">Simulación de “notificar a seguidores” y avisos al estudiante.</p>
+          <p class="muted">Simulación de "notificar a seguidores" y avisos al estudiante.</p>
         </div>
         <div class="stack">
           <div class="row row--wrap">
@@ -234,8 +232,6 @@
       <span class="muted">Prototipo local — basado en el diagrama BPMN proporcionado.</span>
     </footer>
 
-    <script src="assets/vendor/bcrypt.min.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
-

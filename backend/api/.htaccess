@@ -1,0 +1,6 @@
+# Reenviar Authorization a PHP (si no, $_SERVER['HTTP_AUTHORIZATION'] queda vacío con Apache/CGI).
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
